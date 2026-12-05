@@ -58,7 +58,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 // nem aparece no menu, mas a rota em si também não deve abrir.
 function RoleRoute({ roles, children }: { roles: UserRole[]; children: React.ReactNode }) {
   const { profile } = useAuth();
-  if (profile && !roles.includes(profile.role)) {
+  if (!profile || !roles.includes(profile.role)) {
     return <Navigate to="/dashboard" replace />;
   }
   return <>{children}</>;
@@ -87,7 +87,7 @@ function AppRoutes() {
         <Route path="/produtos" element={<Suspense fallback={<PageFallback />}><Produtos /></Suspense>} />
         <Route path="/vendas" element={<Suspense fallback={<PageFallback />}><Vendas /></Suspense>} />
         <Route path="/financeiro" element={<RoleRoute roles={['owner', 'manager']}><Suspense fallback={<PageFallback />}><Financeiro /></Suspense></RoleRoute>} />
-        <Route path="/caixa" element={<Suspense fallback={<PageFallback />}><Caixa /></Suspense>} />
+        <Route path="/caixa" element={<RoleRoute roles={['owner', 'manager', 'cashier']}><Suspense fallback={<PageFallback />}><Caixa /></Suspense></RoleRoute>} />
         <Route path="/marketing" element={<Suspense fallback={<PageFallback />}><Marketing /></Suspense>} />
         <Route path="/relatorios" element={<RoleRoute roles={['owner', 'manager']}><Suspense fallback={<PageFallback />}><Relatorios /></Suspense></RoleRoute>} />
         <Route path="/configuracoes" element={<Suspense fallback={<PageFallback />}><Configuracoes /></Suspense>} />

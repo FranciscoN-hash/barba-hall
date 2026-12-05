@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { getTenantId } from '@/lib/tenant';
-import { startOfMonth, subDays, toISO } from '@/lib/utils';
+import { endOfDay, startOfMonth, subDays, toISO } from '@/lib/utils';
 
 const uid = getTenantId;
 
@@ -44,7 +44,7 @@ export function useDashboard() {
       const dayEnd = toISO(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59));
       const monthStart = toISO(startOfMonth(now));
       const lastMonthStart = toISO(startOfMonth(subDays(startOfMonth(now), 1)));
-      const lastMonthEnd = toISO(subDays(startOfMonth(now), 1));
+      const lastMonthEnd = toISO(endOfDay(subDays(startOfMonth(now), 1)));
       const sevenDaysAgo = toISO(subDays(now, 6));
 
       const todayAppts = supabase
@@ -80,8 +80,9 @@ export function useDashboard() {
 
       const saleItemsQ = supabase
         .from('sale_items')
-        .select('name,sale_id,sale:sales(created_at)')
+        .select('item_type,name,unit_price,quantity,sale_id,sale:sales!inner(created_at)')
         .eq('user_id', userId)
+        .eq('item_type', 'service')
         .gte('sale.created_at', monthStart);
 
       const apptBarberQ = supabase
@@ -119,9 +120,10 @@ export function useDashboard() {
         todayAppts, monthTxn, lastMonthTxn, sales7, productsQ, customersQ, saleItemsQ, apptBarberQ, pendingBillsQ, txn7,
       ]);
 
-      const todayRevenue = (appts ?? [])
-        .filter((a) => a.status === 'completed')
-        .reduce((s, a) => s + Number(a.price), 0);
+      const todayRevenue = (mTxn ?? [])
+        .filter((t) => t.type === 'revenue')
+        .filter((t) => new Date(t.created_at).toLocaleDateString('en-CA') === now.toLocaleDateString('en-CA'))
+        .reduce((s, t) => s + Number(t.amount), 0);
 
       const monthRevenue = (mTxn ?? []).filter((t) => t.type === 'revenue').reduce((s, t) => s + Number(t.amount), 0);
       const lastMonthRevenue = (lmTxn ?? []).filter((t) => t.type === 'revenue').reduce((s, t) => s + Number(t.amount), 0);
@@ -137,11 +139,10 @@ export function useDashboard() {
       // Top services by sale items this month
       const svcCount: Record<string, { count: number; revenue: number }> = {};
       for (const si of saleItems ?? []) {
-        const s = si as unknown as { name: string; sale: { created_at: string } | null };
+        const s = si as unknown as { name: string; unit_price: number; quantity: number; sale: { created_at: string } | null };
         if (!svcCount[s.name]) svcCount[s.name] = { count: 0, revenue: 0 };
         svcCount[s.name].count += 1;
-        const sale = Array.isArray(s.sale) ? s.sale[0] : s.sale;
-        svcCount[s.name].revenue += sale ? Number(sale.created_at ? 1 : 1) : 0;
+        svcCount[s.name].revenue += Number(s.unit_price) * Number(s.quantity);
       }
 
       const topServices = Object.entries(svcCount)
@@ -195,8 +196,7 @@ export function useDashboard() {
       const birthdaysThisMonth = (customers ?? [])
         .filter((c) => {
           if (!c.birth_date) return false;
-          const m = new Date(c.birth_date).getMonth() + 1;
-          return m === monthNum;
+          return Number(c.birth_date.slice(5, 7)) === monthNum;
         })
         .slice(0, 5)
         .map((c) => ({ id: c.id, name: c.name, birth_date: c.birth_date as string }));

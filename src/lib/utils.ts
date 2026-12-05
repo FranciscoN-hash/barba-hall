@@ -25,7 +25,9 @@ export function formatPercent(value: number, digits = 1): string {
 }
 
 export function formatDate(date: string | Date, opts?: Intl.DateTimeFormatOptions): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
+  const d = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)))
+    : typeof date === 'string' ? new Date(date) : date;
   return new Intl.DateTimeFormat('pt-BR', opts ?? { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
 }
 

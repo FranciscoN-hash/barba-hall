@@ -166,10 +166,7 @@ export async function seedDemoData(userId: string): Promise<SeedResult> {
       const { error: apptErr } = await supabase.from('appointments').insert(appointments);
       if (apptErr) throw apptErr;
 
-      // Generate sales + revenue transactions for completed appointments in last 14 days
-      const sales: Record<string, unknown>[] = [];
-      const saleItems: Record<string, unknown>[] = [];
-      const transactions: Record<string, unknown>[] = [];
+      // Generate sales through the same controlled RPC used by the POS.
       const payments: Array<'cash' | 'pix' | 'credit' | 'debit'> = ['cash', 'pix', 'credit', 'debit'];
 
       for (let i = -14; i <= 0; i++) {
@@ -184,56 +181,26 @@ export async function seedDemoData(userId: string): Promise<SeedResult> {
           const qty = 1 + (s % 2);
           const subtotal = service.price * qty;
           const discount = Math.random() > 0.8 ? Math.round(subtotal * 0.1) : 0;
-          const total = subtotal - discount;
           const saleTime = new Date(day);
           saleTime.setHours(10 + s, Math.floor(Math.random() * 50), 0, 0);
-
-          const tempId = crypto.randomUUID();
-          sales.push({
-            id: tempId,
-            user_id: userId,
-            customer_id: customer.id,
-            subtotal,
-            discount,
-            total,
-            payment_method: method,
-            installments: method === 'credit' ? 1 + (s % 6) : 1,
-            status: 'completed',
-            created_at: saleTime.toISOString(),
+          if (saleTime > new Date()) saleTime.setTime(Date.now() - 1000);
+          const { error: saleErr } = await supabase.rpc('create_demo_sale', {
+            p_customer_id: customer.id,
+            p_items: [{
+              item_type: 'service',
+              ref_id: service.id,
+              name: service.name,
+              unit_price: service.price,
+              quantity: qty,
+              barber_id: barber.id,
+            }],
+            p_discount: discount,
+            p_payment_method: method,
+            p_installments: method === 'credit' ? 1 + (s % 6) : 1,
+            p_created_at: saleTime.toISOString(),
           });
-          saleItems.push({
-            sale_id: tempId,
-            user_id: userId,
-            item_type: 'service',
-            ref_id: service.id,
-            name: service.name,
-            unit_price: service.price,
-            quantity: qty,
-            barber_id: barber.id,
-            created_at: saleTime.toISOString(),
-          });
-          transactions.push({
-            user_id: userId,
-            type: 'revenue',
-            category: 'Serviços',
-            description: `${service.name} - ${customer.name}`,
-            amount: total,
-            payment_method: method,
-            paid: true,
-            paid_at: saleTime.toISOString(),
-            reference_type: 'sale',
-            created_at: saleTime.toISOString(),
-          });
+          if (saleErr) throw saleErr;
         }
-      }
-
-      if (sales.length) {
-        const { error: saleErr } = await supabase.from('sales').insert(sales);
-        if (saleErr) throw saleErr;
-        const { error: siErr } = await supabase.from('sale_items').insert(saleItems);
-        if (siErr) throw siErr;
-        const { error: txnErr } = await supabase.from('transactions').insert(transactions);
-        if (txnErr) throw txnErr;
       }
 
       // Expenses

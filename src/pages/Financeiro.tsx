@@ -20,7 +20,7 @@ import type { Transaction } from '@/types';
 
 const CATEGORIES = ['Serviços', 'Vendas', 'Aluguel', 'Energia', 'Água', 'Internet', 'Fornecedores', 'Marketing', 'Comissões', 'Salários', 'Impostos', 'Outros'];
 
-const empty = { type: 'revenue' as Transaction['type'], category: 'Serviços', description: '', amount: '', payment_method: 'pix', due_date: '', paid: true };
+const empty = { type: 'revenue' as Transaction['type'], category: 'Serviços', description: '', amount: '', payment_method: 'pix', due_date: '', paid: true, paid_at: null as string | null };
 
 export function Financeiro() {
   const now = new Date();
@@ -55,23 +55,33 @@ export function Financeiro() {
 
   const open = (t?: Transaction) => {
     setEditing(t ?? null);
-    setForm(t ? { type: t.type, category: t.category, description: t.description, amount: String(t.amount), payment_method: t.payment_method ?? 'pix', due_date: t.due_date ?? '', paid: t.paid } : empty);
+    setForm(t ? { type: t.type, category: t.category, description: t.description, amount: String(t.amount), payment_method: t.payment_method ?? 'pix', due_date: t.due_date ?? '', paid: t.paid, paid_at: t.paid_at } : empty);
     setModal(true);
   };
 
   const submit = async () => {
-    await upsert.mutateAsync({
-      id: editing?.id,
-      type: form.type,
-      category: form.category,
-      description: form.description,
-      amount: Number(form.amount),
-      payment_method: form.payment_method,
-      due_date: form.due_date || null,
-      paid: form.paid,
-    });
-    push({ tone: 'success', title: editing ? 'Lançamento atualizado' : 'Lançamento criado' });
-    setModal(false);
+    const amount = Number(form.amount);
+    if (!form.description.trim() || !Number.isFinite(amount) || amount <= 0) {
+      push({ tone: 'error', title: 'Lancamento invalido', description: 'Informe uma descricao e um valor maior que zero.' });
+      return;
+    }
+    try {
+      await upsert.mutateAsync({
+        id: editing?.id,
+        type: form.type,
+        category: form.category,
+        description: form.description,
+        amount,
+        payment_method: form.payment_method,
+        due_date: form.due_date || null,
+        paid: form.paid,
+        paid_at: form.paid ? form.paid_at ?? new Date().toISOString() : null,
+      });
+      push({ tone: 'success', title: editing ? 'Lançamento atualizado' : 'Lançamento criado' });
+      setModal(false);
+    } catch (error) {
+      push({ tone: 'error', title: 'Não foi possível salvar o lançamento', description: error instanceof Error ? error.message : 'Tente novamente.' });
+    }
   };
 
   return (
@@ -135,14 +145,23 @@ export function Financeiro() {
           <Field label="Tipo"><Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as Transaction['type'] })}><option value="revenue">Receita</option><option value="expense">Despesa</option></Select></Field>
           <Field label="Categoria"><Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
           <div className="sm:col-span-2"><Field label="Descrição" required><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field></div>
-          <Field label="Valor (R$)" required><Input type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
+          <Field label="Valor (R$)" required><Input type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></Field>
           <Field label="Vencimento"><Input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></Field>
           <Field label="Forma de pagamento"><Select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })}><option value="pix">PIX</option><option value="cash">Dinheiro</option><option value="credit">Crédito</option><option value="debit">Débito</option><option value="transfer">Transferência</option><option value="boleto">Boleto</option></Select></Field>
-          <Field label="Status"><Select value={form.paid ? 'paid' : 'pending'} onChange={(e) => setForm({ ...form, paid: e.target.value === 'paid' })}><option value="paid">Pago</option><option value="pending">Pendente</option></Select></Field>
+          <Field label="Status"><Select value={form.paid ? 'paid' : 'pending'} onChange={(e) => { const paid = e.target.value === 'paid'; setForm({ ...form, paid, paid_at: paid ? form.paid_at ?? new Date().toISOString() : null }); }}><option value="paid">Pago</option><option value="pending">Pendente</option></Select></Field>
         </div>
       </Modal>
 
-      <ConfirmDialog open={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={async () => { if (deleteId) { await del.mutateAsync(deleteId); push({ tone: 'success', title: 'Lançamento removido' }); setDeleteId(null); } }} title="Remover lançamento?" danger loading={del.isPending} />
+      <ConfirmDialog open={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={async () => {
+        if (!deleteId) return;
+        try {
+          await del.mutateAsync(deleteId);
+          push({ tone: 'success', title: 'Lançamento removido' });
+          setDeleteId(null);
+        } catch (error) {
+          push({ tone: 'error', title: 'Não foi possível remover o lançamento', description: error instanceof Error ? error.message : 'Tente novamente.' });
+        }
+      }} title="Remover lançamento?" danger loading={del.isPending} />
     </div>
   );
 }

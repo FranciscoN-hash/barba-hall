@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { getTenantId } from '@/lib/tenant';
-import type { Barber, Customer, Service, Product, Appointment, Sale, Transaction, CashSession, AuditLog, TeamMember, UserRole, AppointmentStatus, PaymentMethod } from '@/types';
+import type { Barber, Customer, CustomerStatus, Service, Product, Appointment, Sale, Transaction, CashSession, AuditLog, TeamMember, UserRole, AppointmentStatus, PaymentMethod } from '@/types';
 
 const uid = getTenantId;
 
@@ -75,6 +75,39 @@ export function useCustomer(id: string | undefined) {
       return data as Customer | null;
     },
     ...stale(30000),
+  });
+}
+
+export function useCreateCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      phone?: string;
+      whatsapp?: string;
+      email?: string;
+      birth_date?: string;
+      address?: string;
+      status: CustomerStatus;
+    }) => {
+      const userId = await uid();
+      const body = {
+        ...payload,
+        phone: payload.phone || null,
+        whatsapp: payload.whatsapp || null,
+        email: payload.email || null,
+        birth_date: payload.birth_date || null,
+        address: payload.address || null,
+        user_id: userId,
+      };
+      const { data, error } = await supabase.from('customers').insert(body).select().maybeSingle();
+      if (error) throw error;
+      return data as Customer;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['customers'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
   });
 }
 
@@ -236,10 +269,27 @@ export function useTransactionsByRange(start: string, end: string) {
   });
 }
 
+export function useCashExpenseTotal(start: string, end: string) {
+  return useQuery({
+    queryKey: ['cash-expense-total', start, end],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('cash_expense_total', {
+        p_start: start,
+        p_end: end,
+      });
+      if (error) throw error;
+      return Number(data ?? 0);
+    },
+    ...stale(30000),
+  });
+}
+
 export function useUpsertTransaction() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (payload: Partial<Transaction> & { type: 'revenue' | 'expense'; category: string; description: string; amount: number }) => {
+      if (!payload.description.trim()) throw new Error('Descricao obrigatoria');
+      if (!Number.isFinite(payload.amount) || payload.amount <= 0) throw new Error('Valor deve ser maior que zero');
       const userId = await uid();
       const { id, ...rest } = payload as Record<string, unknown>;
       const body = { ...rest, user_id: userId };
@@ -297,6 +347,7 @@ export function useOpenCash() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (opening: number) => {
+      if (!Number.isFinite(opening) || opening < 0) throw new Error('Valor de abertura invalido');
       const userId = await uid();
       const { data, error } = await supabase
         .from('cash_sessions')
@@ -313,18 +364,15 @@ export function useOpenCash() {
 export function useCloseCash() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, closing, expected }: { id: string; closing: number; expected: number }) => {
-      const { error } = await supabase
-        .from('cash_sessions')
-        .update({
-          closing_amount: closing,
-          expected_amount: expected,
-          difference: closing - expected,
-          status: 'closed',
-          closed_at: new Date().toISOString(),
-        })
-        .eq('id', id);
+    mutationFn: async ({ id, closing }: { id: string; closing: number }) => {
+      const { data, error } = await supabase.rpc('close_cash_session', {
+        p_session_id: id,
+        p_closing_amount: closing,
+      });
       if (error) throw error;
+      const expected = Number(data);
+      if (!Number.isFinite(expected)) throw new Error('O servidor retornou um total de caixa inválido.');
+      return expected;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['cash-open'] }),
   });
@@ -460,7 +508,7 @@ export function usePublicCompanySettings() {
     queryKey: ['company-settings-public'],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('company_settings')
+        .from('public_company_branding')
         .select('name, logo_url')
         .limit(1)
         .maybeSingle();

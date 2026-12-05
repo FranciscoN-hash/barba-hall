@@ -315,7 +315,7 @@ function TeamManagementCard() {
       { email, role },
       {
         onSuccess: () => {
-          push({ tone: 'success', title: 'Convite criado', description: 'A pessoa passa a ter acesso ao cadastrar-se com esse e-mail.' });
+          push({ tone: 'success', title: 'Convite criado', description: 'O acesso será liberado após o cadastro e a confirmação do e-mail.' });
           setEmail('');
         },
         onError: (e: Error) => push({ tone: 'error', title: 'Erro ao convidar', description: e.message }),

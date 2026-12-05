@@ -33,15 +33,30 @@ export function AuthPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    if (mode === 'login') {
-      const { error } = await signIn(email, password);
-      if (error) push({ tone: 'error', title: 'Erro ao entrar', description: error });
-    } else {
-      const { error } = await signUp(email, password, fullName);
-      if (error) push({ tone: 'error', title: 'Erro ao cadastrar', description: error });
-      else push({ tone: 'success', title: 'Conta criada!', description: 'Bem-vindo ao BarberFlow ERP.' });
+    try {
+      if (mode === 'login') {
+        const { error } = await signIn(email, password);
+        if (error) push({ tone: 'error', title: 'Erro ao entrar', description: error });
+      } else {
+        const { error, confirmationRequired } = await signUp(email, password, fullName);
+        if (error) {
+          push({ tone: 'error', title: 'Erro ao cadastrar', description: error });
+        } else if (confirmationRequired) {
+          push({ tone: 'success', title: 'Confirme seu e-mail', description: 'Enviamos um link para ativar sua conta.' });
+          setMode('login');
+        } else {
+          push({ tone: 'success', title: 'Conta criada!', description: 'Bem-vindo ao BarberFlow ERP.' });
+        }
+      }
+    } catch (error) {
+      push({
+        tone: 'error',
+        title: mode === 'login' ? 'Erro ao entrar' : 'Erro ao cadastrar',
+        description: error instanceof Error ? error.message : 'Não foi possível conectar ao serviço de autenticação.',
+      });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const fillDemo = () => {
@@ -109,7 +124,7 @@ export function AuthPage() {
             </ul>
           </div>
 
-          <p className="text-xs text-ink-400">© 2026 BarberFlow ERP. Feito no Brasil.</p>
+          <p className="text-xs text-ink-400">© 2026 BarberFlow ERP. Desenvolvido por Antryon. Feito no Brasil.</p>
         </div>
       </div>
 

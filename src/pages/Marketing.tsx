@@ -41,7 +41,7 @@ export function Marketing() {
   const monthNum = now.getMonth() + 1;
 
   const recipients = customers.filter((c) => {
-    if (selected === 'birthday') return c.birth_date && new Date(c.birth_date).getMonth() + 1 === monthNum;
+    if (selected === 'birthday') return c.birth_date && Number(c.birth_date.slice(5, 7)) === monthNum;
     if (selected === 'inactive') return c.status === 'inactive' || (c.last_visit_at && new Date(c.last_visit_at) < new Date(Date.now() - 60 * 86400000));
     if (selected === 'promo') return c.status !== 'inactive';
     return false;

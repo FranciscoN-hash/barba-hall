@@ -5,12 +5,14 @@ import { Search, Plus, Users, Phone } from 'lucide-react';
 import { PageHeader } from '@/components/layout/Topbar';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { Field, Input, Select, Textarea } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { useCustomers } from '@/hooks/useQueries';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
+import { useCreateCustomer, useCustomers } from '@/hooks/useQueries';
 import { formatCurrency, relativeTime, cn } from '@/lib/utils';
 import type { CustomerStatus } from '@/types';
 
@@ -27,8 +29,35 @@ const statusLabel: Record<CustomerStatus, string> = {
 
 export function Clientes() {
   const { data: customers = [], isLoading } = useCustomers();
+  const createCustomer = useCreateCustomer();
+  const { push } = useToast();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | CustomerStatus>('all');
+  const [modal, setModal] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    whatsapp: '',
+    email: '',
+    birth_date: '',
+    address: '',
+    status: 'active' as CustomerStatus,
+  });
+
+  const submit = async () => {
+    if (!form.name.trim()) {
+      push({ tone: 'warning', title: 'Informe o nome do cliente' });
+      return;
+    }
+    try {
+      await createCustomer.mutateAsync(form);
+      push({ tone: 'success', title: 'Cliente cadastrado' });
+      setModal(false);
+      setForm({ name: '', phone: '', whatsapp: '', email: '', birth_date: '', address: '', status: 'active' });
+    } catch (error) {
+      push({ tone: 'error', title: 'Não foi possível cadastrar o cliente', description: error instanceof Error ? error.message : 'Tente novamente.' });
+    }
+  };
 
   const filtered = useMemo(() => {
     return customers.filter((c) => {
@@ -44,7 +73,7 @@ export function Clientes() {
       <PageHeader
         title="Clientes"
         subtitle={`${customers.length} clientes cadastrados`}
-        action={<Button variant="gold"><Plus className="h-4 w-4" /> Novo cliente</Button>}
+        action={<Button variant="gold" onClick={() => setModal(true)}><Plus className="h-4 w-4" /> Novo cliente</Button>}
       />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
@@ -70,7 +99,7 @@ export function Clientes() {
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <Card><EmptyState icon={<Users className="h-6 w-6" />} title="Nenhum cliente" description="Cadastre seu primeiro cliente." action={<Button variant="gold" size="sm"><Plus className="h-4 w-4" /> Novo cliente</Button>} /></Card>
+        <Card><EmptyState icon={<Users className="h-6 w-6" />} title="Nenhum cliente" description="Cadastre seu primeiro cliente." action={<Button variant="gold" size="sm" onClick={() => setModal(true)}><Plus className="h-4 w-4" /> Novo cliente</Button>} /></Card>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {filtered.map((c, i) => (
@@ -112,6 +141,25 @@ export function Clientes() {
           ))}
         </div>
       )}
+      <Modal
+        open={modal}
+        onClose={() => setModal(false)}
+        title="Novo cliente"
+        footer={<>
+          <Button variant="outline" onClick={() => setModal(false)}>Cancelar</Button>
+          <Button variant="gold" onClick={submit} loading={createCustomer.isPending}>Cadastrar</Button>
+        </>}
+      >
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2"><Field label="Nome" required><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field></div>
+          <Field label="Telefone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+          <Field label="WhatsApp"><Input value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} /></Field>
+          <Field label="E-mail"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+          <Field label="Nascimento"><Input type="date" value={form.birth_date} onChange={(e) => setForm({ ...form, birth_date: e.target.value })} /></Field>
+          <div className="sm:col-span-2"><Field label="Endereço"><Textarea value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field></div>
+          <Field label="Status"><Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as CustomerStatus })}><option value="active">Ativo</option><option value="vip">VIP</option><option value="inactive">Inativo</option></Select></Field>
+        </div>
+      </Modal>
     </div>
   );
 }

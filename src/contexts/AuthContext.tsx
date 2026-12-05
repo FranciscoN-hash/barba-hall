@@ -10,7 +10,7 @@ interface AuthContextValue {
   profile: Profile | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (email: string, password: string, fullName: string) => Promise<{ error: string | null }>;
+  signUp: (email: string, password: string, fullName: string) => Promise<{ error: string | null; confirmationRequired: boolean }>;
   signOut: () => Promise<void>;
 }
 
@@ -46,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return;
     (async () => {
+      await supabase.rpc('accept_pending_invite');
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -66,12 +67,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // decide o role certo (owner, ou o papel do convite pendente por
     // e-mail em team_members). Não fazemos upsert daqui — sobrescrever o
     // role no cliente destruiria a lógica de convite de equipe.
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { data: { full_name: fullName } },
     });
-    return { error: error?.message ?? null };
+    return { error: error?.message ?? null, confirmationRequired: !error && !data.session };
   };
 
   const signOut = async () => {

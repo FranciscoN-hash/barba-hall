@@ -47,22 +47,53 @@ export function Vendas() {
   const addToCart = (item: { id: string; name: string; price: number }) => {
     setCart((prev) => {
       const existing = prev.find((c) => c.ref_id === item.id);
-      if (existing) return prev.map((c) => c.ref_id === item.id ? { ...c, quantity: c.quantity + 1 } : c);
+      if (existing) {
+        if (tab === 'product') {
+          const product = products.find((candidate) => candidate.id === item.id);
+          if (!product || existing.quantity >= product.stock) return prev;
+        }
+        return prev.map((c) => c.ref_id === item.id ? { ...c, quantity: c.quantity + 1 } : c);
+      }
       return [...prev, { item_type: tab === 'service' ? 'service' : 'product', ref_id: item.id, name: item.name, unit_price: item.price, quantity: 1, barber_id: null }];
     });
   };
   const updateQty = (id: string | null, delta: number) => {
-    setCart((prev) => prev.map((c) => c.ref_id === id ? { ...c, quantity: Math.max(1, c.quantity + delta) } : c));
+    setCart((prev) => prev.map((c) => {
+      if (c.ref_id !== id) return c;
+      if (c.item_type === 'product') {
+        const product = products.find((candidate) => candidate.id === c.ref_id);
+        const max = product?.stock ?? c.quantity;
+        return { ...c, quantity: Math.min(max, Math.max(1, c.quantity + delta)) };
+      }
+      return { ...c, quantity: Math.max(1, c.quantity + delta) };
+    }));
   };
   const removeItem = (id: string | null) => setCart((prev) => prev.filter((c) => c.ref_id !== id));
   const setBarber = (refId: string | null, barberId: string) => setCart((prev) => prev.map((c) => c.ref_id === refId ? { ...c, barber_id: barberId || null } : c));
 
   const subtotal = useMemo(() => cart.reduce((s, i) => s + i.unit_price * i.quantity, 0), [cart]);
-  const discountNum = Math.min(Number(discount) || 0, subtotal);
+  const discountNum = Math.min(Math.max(Number(discount) || 0, 0), subtotal);
   const total = Math.max(0, subtotal - discountNum);
 
   const checkout = async () => {
     if (cart.length === 0) { push({ tone: 'warning', title: 'Carrinho vazio' }); return; }
+    if (!Number.isFinite(total) || total <= 0) {
+      push({ tone: 'warning', title: 'O total da venda deve ser maior que zero' });
+      return;
+    }
+    const insufficient = cart.find((item) => {
+      if (item.item_type !== 'product') return false;
+      const product = products.find((candidate) => candidate.id === item.ref_id);
+      return !product || item.quantity > product.stock;
+    });
+    if (insufficient) {
+      push({ tone: 'error', title: 'Estoque insuficiente', description: `Verifique a quantidade de ${insufficient.name}.` });
+      return;
+    }
+    if (!Number.isFinite(discountNum) || discountNum < 0 || discountNum > subtotal) {
+      push({ tone: 'error', title: 'Desconto invalido' });
+      return;
+    }
     try {
       const res = await createSale.mutateAsync({ customer_id: customerId || null, items: cart, discount: discountNum, payment_method: payment, installments: Number(installments) });
       setReceipt({ open: true, total: res.total });
@@ -154,7 +185,7 @@ export function Vendas() {
               <span className="font-medium text-ink-900 dark:text-white">{formatCurrency(subtotal)}</span>
             </div>
             <Field label="Desconto (R$)">
-              <Input type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} className="h-9" />
+              <Input type="number" min="0" step="0.01" max={subtotal} value={discount} onChange={(e) => setDiscount(e.target.value)} className="h-9" />
             </Field>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-ink-900 dark:text-white">Total</span>

@@ -36,7 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/produtos', label: 'Produtos', icon: Package, group: 'operacional' },
   { to: '/vendas', label: 'Vendas (PDV)', icon: ShoppingCart, group: 'operacional' },
   { to: '/financeiro', label: 'Financeiro', icon: Wallet, group: 'gestao', roles: ['owner', 'manager'] },
-  { to: '/caixa', label: 'Caixa', icon: DollarSign, group: 'gestao' },
+  { to: '/caixa', label: 'Caixa', icon: DollarSign, group: 'gestao', roles: ['owner', 'manager', 'cashier'] },
   { to: '/marketing', label: 'Marketing', icon: Megaphone, group: 'gestao' },
   { to: '/relatorios', label: 'Relatórios', icon: BarChart3, group: 'gestao', roles: ['owner', 'manager'] },
   { to: '/configuracoes', label: 'Configurações', icon: Settings, group: 'gestao' },

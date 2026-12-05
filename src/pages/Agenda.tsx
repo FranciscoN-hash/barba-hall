@@ -216,9 +216,13 @@ export function Agenda() {
         prefillHour={prefillHour}
         prefillDate={cursor}
         onSubmit={async (vals) => {
-          await upsert.mutateAsync(vals);
-          push({ tone: 'success', title: editing ? 'Agendamento atualizado' : 'Agendamento criado' });
-          setModalOpen(false);
+          try {
+            await upsert.mutateAsync(vals);
+            push({ tone: 'success', title: editing ? 'Agendamento atualizado' : 'Agendamento criado' });
+            setModalOpen(false);
+          } catch (error) {
+            push({ tone: 'error', title: 'Não foi possível salvar o agendamento', description: error instanceof Error ? error.message : 'Tente novamente.' });
+          }
         }}
       />
 
@@ -227,9 +231,13 @@ export function Agenda() {
         onClose={() => setDeleteId(null)}
         onConfirm={async () => {
           if (!deleteId) return;
-          await del.mutateAsync(deleteId);
-          push({ tone: 'success', title: 'Agendamento excluído' });
-          setDeleteId(null);
+          try {
+            await del.mutateAsync(deleteId);
+            push({ tone: 'success', title: 'Agendamento excluído' });
+            setDeleteId(null);
+          } catch (error) {
+            push({ tone: 'error', title: 'Não foi possível excluir o agendamento', description: error instanceof Error ? error.message : 'Tente novamente.' });
+          }
         }}
         title="Excluir agendamento?"
         description="O agendamento será removido permanentemente."
@@ -291,8 +299,8 @@ function AppointmentModal({
 
   const submit = () => {
     const [h, m] = time.split(':').map(Number);
-    const start = new Date(date);
-    start.setHours(h, m, 0, 0);
+    const [year, month, day] = date.split('-').map(Number);
+    const start = new Date(year, month - 1, day, h, m, 0, 0);
     const end = new Date(start);
     end.setMinutes(end.getMinutes() + (selectedService?.duration_min ?? 30));
     onSubmit({
